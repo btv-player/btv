@@ -656,6 +656,12 @@ html, body { background: #050816; }
 /* App per Windows: puntatore nascosto nel lettore dopo qualche secondo fermo */
 body.nocursor, body.nocursor * { cursor: none !important; }
 
+/* Guida: programmi passati registrati (replay) */
+.gi.rec { opacity: .82; }
+.gi.rec.sel { opacity: 1; }
+.gi-badge.gi-rec { background: #2f6bff; color: #fff; display: flex; align-items: center; }
+.gi-badge.gi-rec .ic, .gi-badge.gi-rec svg { width: .9rem; height: .9rem; margin-right: .3rem; }
+
 /* ---------- App per Windows: interfaccia da PC (mouse e tastiera, monitor vicino) ---------- */
 /* La dimensione la fissa app.js (html font-size 11 / 12.5 / 14 px), non più la larghezza della finestra. */
 .pc-only { display: none !important; }

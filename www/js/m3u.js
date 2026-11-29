@@ -50,7 +50,9 @@ var M3U = (function () {
           group: a['group-title'] || '',
           tvgId: a['tvg-id'] || '',
           chno: a['tvg-chno'] || '',
-          groupLogo: a['group-logo'] || ''   // raro: logo della categoria, se la playlist lo indica
+          groupLogo: a['group-logo'] || '',  // raro: logo della categoria, se la playlist lo indica
+          // Replay (catch-up): giorni registrati dal fornitore, se la playlist lo indica
+          catchupDays: Math.max(0, Math.min(30, +(a['catchup-days'] || a['timeshift'] || a['tvg-rec'] || 0) || 0))
         };
       } else if (l.indexOf('#EXTGRP:') === 0) {
         if (cur && !cur.group) cur.group = l.slice(8).trim();

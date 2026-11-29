@@ -3,7 +3,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- Config
-  var APP_VERSION = '1.12.14'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
+  var APP_VERSION = '1.12.15'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
   var PRESETS = [];      // nessuna lista precaricata: solo quelle che aggiungi tu
   // Guide TV gratuite in formato XMLTV (si possono disattivare o aggiungerne altre nelle Impostazioni).
   var DEFAULT_EPG = [];  // nessuna guida precaricata: quella della playlist + quelle che aggiungi tu
@@ -488,7 +488,10 @@
       var out = ['#EXTM3U'];
       streams.forEach(function (s) {
         if (!s || s.stream_id == null) return;
+        // tv_archive: il fornitore registra il canale (replay dalla guida) per tv_archive_duration giorni
+        var rec = +s.tv_archive === 1 ? Math.max(1, +s.tv_archive_duration || 1) : 0;
         out.push('#EXTINF:-1 tvg-id="' + v(s.epg_channel_id) + '" tvg-logo="' + v(s.stream_icon) + '" tvg-chno="' + v(s.num) +
+          (rec ? '" catchup-days="' + rec : '') +
           '" group-title="' + v(catName[String(s.category_id)]) + '",' + v(s.name));   // il nome può contenere virgole
         out.push(x.srv + '/live/' + x.user + '/' + x.pass + '/' + encodeURIComponent(String(s.stream_id)) + '.m3u8');
       });
@@ -2041,6 +2044,12 @@
     hideOsd();
     if (state.guide) closeGuide();
     el.perr.classList.add('hidden');
+    if (state.playing && state.playing.catchup) {                       // replay: torna dov'eri
+      var r = state.cuReturn, from = state.playing.from;
+      state.cuReturn = null;
+      if (r && r.list && r.list.length) { state.playList = r.list; show('player'); playIndex(r.idx); return; }
+      goHome(from); return;
+    }
     if (state.playing && state.playing.vod) { vodReturn(); return; }   // film: torna all'elenco dei film
     goHome(state.playing);
   }
@@ -2141,6 +2150,10 @@
         onLost: function () { if (state.screen === 'player' && state.playing) playerRecover('errore di rete o del server'); },
         onFail: function (msg) {
           if (state.screen !== 'player' || !state.playing) return;
+          if (state.playing.altUrl && !state.started) {                  // replay: secondo formato del fornitore
+            state.playing.url = state.playing.altUrl; state.playing.altUrl = null;
+            startStream(state.playing); return;
+          }
           if (state.recovering) playerRecover('non riparte');     // era partito: niente "non disponibile", si riprova
           else showPlayerError(msg);
         }
@@ -2650,6 +2663,52 @@
   }
 
   // ---------------------------------------------------------------- Pannello guida del canale
+  // ---------------------------------------------------------------- Replay dalla guida (catch-up Xtream)
+  // Canali che il fornitore registra (tv_archive): nella guida compaiono anche i programmi passati registrati, chiesti
+  // al fornitore solo quando si apre la guida di quel canale (una richiesta, niente guida più pesante in memoria),
+  // e OK li apre dall'inizio, con la barra per muoversi avanti e indietro come un film.
+  function xtStreamId(url) {
+    var m = /\/live\/[^\/]+\/[^\/]+\/([^\/?#.]+)(?:\.[a-z0-9]+)?$/i.exec(url || '');
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  function catchupOk(ch) {
+    var pl = activePlaylist();
+    return !!(ch && !ch.vod && ch.catchupDays > 0 && pl && isXtream(pl) && xtreamParts(pl.url) && xtStreamId(ch.url));
+  }
+  function b64text(s) {
+    try { return decodeURIComponent(escape(window.atob(String(s || '')))); } catch (e) { return String(s || ''); }
+  }
+  // Programmi passati registrati: [inizio, fine, titolo, descrizione, '', { cu: 'AAAA-MM-GG:HH-MM' (ora del server) }]
+  function loadCatchup(ch) {
+    if (ch._cu && Date.now() - ch._cu.at < 10 * 60e3) return Promise.resolve(ch._cu.list);
+    return xtApi('get_simple_data_table&stream_id=' + encodeURIComponent(xtStreamId(ch.url))).then(function (t) {
+      var now = Date.now(), from = now - ch.catchupDays * 864e5, list = [];
+      ((t && t.epg_listings) || []).forEach(function (e) {
+        var a = +e.start_timestamp * 1000, b = +e.stop_timestamp * 1000;
+        var m = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})/.exec(String(e.start || ''));
+        if (!(+e.has_archive === 1 || e.has_archive === true) || !m || !(a > from) || !(b < now)) return;
+        list.push([a, b, b64text(e.title) || 'Programma', b64text(e.description), '', { cu: m[1] + ':' + m[2] + '-' + m[3] }]);
+      });
+      list.sort(function (x, y) { return x[0] - y[0]; });
+      if (list.length > 400) list = list.slice(list.length - 400);
+      ch._cu = { at: Date.now(), list: list };
+      return list;
+    });
+  }
+  function playCatchup(ch, p) {
+    var x = xtreamParts(activePlaylist().url), id = encodeURIComponent(xtStreamId(ch.url));
+    var dur = Math.max(1, Math.round((p[1] - p[0]) / 60000));
+    var base = x.srv + '/timeshift/' + x.user + '/' + x.pass + '/' + dur + '/' + p[5].cu + '/' + id;
+    var item = {
+      title: ch.title + ' · ' + p[2], name: p[2], num: '', logo: ch.logo, tvgId: '', url: base + '.m3u8', altUrl: base + '.ts',
+      groups: ['Replay · ' + dayLabel(p[0]) + ' ' + hhmm(p[0])], vod: true, catchup: true, from: ch
+    };
+    state.cuReturn = state.screen === 'player' && state.playing && !state.playing.vod ? { list: state.playList, idx: state.playIdx } : null;
+    closeGuide();
+    if (state.screen === 'player') { state.playList = [item]; playIndex(0); }
+    else openPlayer([item], 0);
+  }
+
   function openGuide(list, idx) {
     if (!list || !list[idx]) return;
     hideOsd();
@@ -2673,7 +2732,19 @@
     var start = EPG.currentIndex(progs, now);
     if (start < 0) { start = 0; while (start < progs.length && progs[start][1] <= now) start++; }
     g.items = progs.slice(start, start + 80);
-    if (resetSel) g.sel = 0;
+    var past = [];
+    if (catchupOk(ch)) {
+      if (ch._cu) past = ch._cu.list.filter(function (p) { return !g.items.length || p[1] <= g.items[0][0] + 60000; });
+      else {
+        var want = ch;
+        loadCatchup(ch).then(function () {
+          if (state.guide && state.guide.list[state.guide.idx] === want) renderGuide(true);
+        }, function () { ch._cu = { at: Date.now(), list: [] }; });
+      }
+    }
+    g.past = past.length;
+    g.items = past.concat(g.items);
+    if (resetSel) g.sel = past.length;                                 // si parte dal programma in onda
     g.sel = Math.max(0, Math.min(g.sel, g.items.length - 1));
 
     el.guideList.innerHTML = '';
@@ -2694,7 +2765,8 @@
       }
       var row = document.createElement('div');
       var live = p[0] <= now && p[1] > now;
-      row.className = 'gi' + (live ? ' live' : '') + (i === g.sel ? ' sel' : '');
+      var rec = !!p[5];
+      row.className = 'gi' + (live ? ' live' : '') + (rec ? ' rec' : '') + (i === g.sel ? ' sel' : '');
       row.setAttribute('data-i', i);
       var t = document.createElement('div'); t.className = 'gi-time'; t.textContent = hhmm(p[0]);
       var b = document.createElement('div'); b.className = 'gi-body';
@@ -2707,6 +2779,7 @@
       }
       row.appendChild(t); row.appendChild(b);
       if (live) { var badge = document.createElement('div'); badge.className = 'gi-badge'; badge.textContent = 'IN ONDA'; row.appendChild(badge); }
+      if (rec) { var rb = document.createElement('div'); rb.className = 'gi-badge gi-rec'; rb.innerHTML = Icons.svg('play'); rb.appendChild(document.createTextNode('REPLAY')); row.appendChild(rb); }
       el.guideList.appendChild(row);
     });
     guideSelect(g.sel);
@@ -2728,6 +2801,8 @@
     desc.querySelector('.gd-meta').textContent = dayLabel(p[0]) + '  ' + hhmm(p[0]) + ' – ' + hhmm(p[1]) +
       '  ·  ' + Math.round((p[1] - p[0]) / 60000) + ' min' + (p[4] ? '  ·  ' + p[4] : '');
     desc.querySelector('.gd-text').textContent = p[3] || '';
+    var wb = desc.querySelector('[data-action="guideWatch"]');
+    if (wb) setIc(wb, 'play', p[5] ? 'Guarda dall\'inizio' : 'Guarda il canale');
   }
 
   function guideAction(a) {
@@ -2740,7 +2815,8 @@
       case 'right': case 'chup':
         g.idx = (g.idx + 1) % g.list.length; renderGuide(true); return true;
       case 'enter':
-        var list = g.list, idx = g.idx;
+        var list = g.list, idx = g.idx, pick = g.items[g.sel];
+        if (pick && pick[5] && state.screen !== 'multi') { playCatchup(list[idx], pick); return true; }
         closeGuide();
         if (state.screen === 'multi') {
           tileLoad(state.multi.focus, list[idx]);
