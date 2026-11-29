@@ -3,7 +3,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- Config
-  var APP_VERSION = '1.12.13'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
+  var APP_VERSION = '1.12.14'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
   var PRESETS = [];      // nessuna lista precaricata: solo quelle che aggiungi tu
   // Guide TV gratuite in formato XMLTV (si possono disattivare o aggiungerne altre nelle Impostazioni).
   var DEFAULT_EPG = [];  // nessuna guida precaricata: quella della playlist + quelle che aggiungi tu
@@ -57,8 +57,8 @@
   var SEEK_STEP = 30;          // secondi per ogni pressione di ◀ / ▶ / ⏪ / ⏩
   var LIVE_TOLERANCE = 6;      // entro questi secondi dalla diretta si è "in diretta"
   var AUTO_LIVE_LAG = 20;      // ritardo non voluto oltre il quale si torna da soli in diretta
-  var STALL_SECONDS = 15;      // video fermo da così tanti secondi = bloccato: riavvio automatico
-  var STALL_RETRIES = 3;
+  var STALL_SECONDS = 20;      // video fermo da così tanti secondi = bloccato: riavvio automatico (silenzioso)
+  var STALL_RETRIES = 4;
   var SEND_URL = 'https://btv-player.github.io/btv/invia/'; // pagina per inviare playlist/guide dal telefono o PC
   var PAIR_MINUTES = 15;
   var VERSION_URL = 'https://btv-player.github.io/btv/version.json'; // solo lettura: numero dell'ultima versione
@@ -893,7 +893,7 @@
     }
     function tryMode() {
       var token = L.token, mode = L.order[L.attempt], url = L.url;
-      L.netRetry = false; L.mediaRetry = false; L.ok = false;
+      L.netTries = 0; L.mediaTries = 0; L.ok = false;
       clearTimeout(L.timer);
       L.timer = setTimeout(function () { failAttempt('Il canale non risponde.', token); }, timeout);
       if (mode === 'hlsjs') {
@@ -906,10 +906,18 @@
         setMode('hlsjs', hls);
         hls.on(Hls.Events.ERROR, function (ev, d) {
           if (!d.fatal || L.hls !== hls || token !== L.token) return;
-          if (d.type === Hls.ErrorTypes.NETWORK_ERROR && !L.netRetry && d.details !== 'manifestLoadError') {
-            L.netRetry = true; setTimeout(function () { if (L.hls === hls) hls.startLoad(); }, 1000);
-          } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && !L.mediaRetry) {
-            L.mediaRetry = true; hls.recoverMediaError();
+          // A canale già partito gli errori sono quasi sempre passeggeri (rete, server): più tentativi, con attese
+          // crescenti (1, 2, 4, 8 s), senza dire niente. Prima del via basta un tentativo (un canale spento non cambia idea).
+          var maxNet = L.ok ? 6 : 1, maxMedia = L.ok ? 3 : 1;
+          if (d.type === Hls.ErrorTypes.NETWORK_ERROR && d.details !== 'manifestLoadError' && L.netTries < maxNet) {
+            L.netTries++;
+            setTimeout(function () { if (L.hls === hls) hls.startLoad(); }, Math.min(8000, 1000 * Math.pow(2, L.netTries - 1)));
+          } else if (d.type === Hls.ErrorTypes.MEDIA_ERROR && L.mediaTries < maxMedia) {
+            L.mediaTries++;
+            if (L.mediaTries === 2) { try { hls.swapAudioCodec(); } catch (e) { /* ignora */ } }
+            hls.recoverMediaError();
+          } else if (L.ok && cfg.onLost) {
+            cfg.onLost();                                       // partito e poi perso: riavvio silenzioso del lettore
           } else {
             failAttempt(d.details === 'manifestLoadError' ? 'Il server del canale non risponde o blocca la riproduzione.' :
               'Errore di riproduzione (' + d.details + ').', token);
@@ -926,6 +934,7 @@
       }
     }
     video.addEventListener('playing', function () {
+      L.netTries = 0; L.mediaTries = 0;                         // ripartito: i tentativi ricominciano da capo
       if (!L.url || L.ok) return;
       L.ok = true;
       clearTimeout(L.timer);
@@ -2062,7 +2071,8 @@
     if (state.playing && state.playing.vod) vodSavePos();
     state.playIdx = i;
     state.playing = state.playList[i];
-    state.stallRetries = 0;
+    state.stallRetries = 0; state.recovering = false; state.resumeAt = 0;
+    clearTimeout(state.timers.stall);
     state.vodResumed = false;
     if (!state.playing.vod) {                                             // i film non diventano "ultimo canale"
       noteWatching(state.playing.url);
@@ -2128,7 +2138,12 @@
           hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, applyTrackPrefs);
           hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, updateTrackButtons);
         },
-        onFail: function (msg) { if (state.screen === 'player' && state.playing) showPlayerError(msg); }
+        onLost: function () { if (state.screen === 'player' && state.playing) playerRecover('errore di rete o del server'); },
+        onFail: function (msg) {
+          if (state.screen !== 'player' || !state.playing) return;
+          if (state.recovering) playerRecover('non riparte');     // era partito: niente "non disponibile", si riprova
+          else showPlayerError(msg);
+        }
       });
     }
     return state.loader;
@@ -2143,7 +2158,7 @@
     el.spinner.classList.add('on');
     state.userShift = false;
     state.levels = [];
-    state.started = false; state.stallSec = 0; state.okSec = 0; state.lastTime = -1;
+    state.started = false; state.stallSec = 0; state.okSec = 0; state.lastTime = -1; state.lastFrames = -1; state.waiting = false;
     state.zapStart = Date.now();
     // Prima il metodo che ha funzionato l'ultima volta con questo server (di solito hls.js: qualità e timeshift),
     // poi l'altro. Ogni tentativo ha il suo tempo limite (vedi createLoader).
@@ -2173,37 +2188,86 @@
   el.video.addEventListener('playing', function () {
     if (state.playing && !state.playing.vod) setDead(state.playing.url, false);
     if (state.playing && state.playing.vod && !state.vodResumed) vodResume();
+    state.recovering = false;
+    if (state.resumeAt && state.playing && state.playing.vod) {                  // film ripartito dopo un blocco
+      var at = state.resumeAt; state.resumeAt = 0;
+      try { el.video.currentTime = at; } catch (e) { /* ignora */ }
+    }
     if (!state.started && state.zapStart) Diag.time('Cambio canale (' + (state.mode === 'hlsjs' ? 'hls.js' : 'nativo') + ')', Date.now() - state.zapStart);
     state.started = true;
     el.spinner.classList.remove('on');
     el.perr.classList.add('hidden');
   });
-  el.video.addEventListener('waiting', function () { if (state.screen === 'player') el.spinner.classList.add('on'); });
+  el.video.addEventListener('waiting', function () { state.waiting = true; if (state.screen === 'player') el.spinner.classList.add('on'); });
+  // Il motore ha di nuovo dati: non è più "in attesa" (anche se il tempo non si aggiorna)
+  ['playing', 'canplaythrough'].forEach(function (ev) { el.video.addEventListener(ev, function () { state.waiting = false; }); });
 
-  // Video bloccato a metà (rete o server): dopo STALL_SECONDS senza avanzare riavvia il canale da solo,
-  // al massimo STALL_RETRIES volte di fila; poi mostra l'errore. Controllato ogni secondo.
+  // Secondi di video già scaricati davanti al punto attuale.
+  function bufferAhead(v) {
+    for (var i = 0; i < v.buffered.length; i++) {
+      if (v.buffered.start(i) <= v.currentTime + 0.3 && v.buffered.end(i) > v.currentTime) return v.buffered.end(i) - v.currentTime;
+    }
+    return 0;
+  }
+
+  // Video fermo a metà (rete lenta, server in difficoltà): si prova a ripartire SENZA disturbare, a gradini.
+  //   4 s: se i dati ci sono già (decoder inceppato) un piccolo salto avanti
+  //   8 s: si chiede di riprendere a scaricare
+  //   STALL_SECONDS: riavvio del canale, senza messaggi (si vede solo la rotellina)
+  // Solo dopo STALL_RETRIES riavvii falliti compare un avviso, e intanto si continua a riprovare da soli ogni 30 s.
+  // Un canale che stava andando non viene mai segnato come "non funzionante". Controllato ogni secondo.
+  // Fotogrammi mostrati finora (se il dispositivo lo dice): l'immagine che scorre è la prova migliore che il video va.
+  function framesShown(v) {
+    try { if (v.getVideoPlaybackQuality) return v.getVideoPlaybackQuality().totalVideoFrames || 0; } catch (e) { /* non disponibile */ }
+    return v.webkitDecodedFrameCount || 0;
+  }
+
   function playerWatchdog() {
     var v = el.video;
     if (background || !state.started || v.paused || v.seeking || !el.perr.classList.contains('hidden')) { state.stallSec = 0; return; }
-    if (v.currentTime !== state.lastTime) {
+    // "Fermo" solo se il motore stesso aspetta dati (evento waiting o dati insufficienti) E né tempo né fotogrammi
+    // avanzano. Prima bastava il tempo fermo: su alcuni dispositivi (es. lettore interno di Android) il tempo può non
+    // aggiornarsi mentre il video va, e partivano riavvii e messaggi a video in corso.
+    var frames = framesShown(v);
+    var moving = v.currentTime !== state.lastTime || frames !== state.lastFrames;
+    var starving = state.waiting || v.readyState < 3;
+    state.lastFrames = frames;
+    if (moving || !starving) {
       state.lastTime = v.currentTime; state.stallSec = 0;
-      if (state.stallRetries && ++state.okSec > 120) { state.stallRetries = 0; state.okSec = 0; }  // 2 minuti filati: tutto ok
+      if (state.stallRetries && ++state.okSec > 60) { state.stallRetries = 0; state.okSec = 0; }  // 1 minuto filato: tutto ok
       return;
     }
-    if (++state.stallSec < STALL_SECONDS) return;
+    var s = ++state.stallSec;
+    if (s === 4 && bufferAhead(v) > 1) { try { v.currentTime = v.currentTime + 0.2; } catch (e) { /* ignora */ } }
+    if (s === 8 && state.hls) { try { state.hls.startLoad(); } catch (e) { /* ignora */ } }
+    if (s < STALL_SECONDS) return;
+    playerRecover('fermo da ' + s + ' s');
+  }
+
+  function playerRecover(why) {
+    var ch = state.playing;
+    if (!ch) return;
     state.stallSec = 0; state.okSec = 0;
+    clearTimeout(state.timers.stall);
+    Diag.time('Riavvio silenzioso (' + why + ')', 0);
     if (state.stallRetries < STALL_RETRIES) {
       state.stallRetries++;
-      // Attese crescenti tra un riavvio e l'altro (subito, 3 s, 8 s): un server in difficoltà ha il tempo di riprendersi.
-      var wait = [0, 3000, 8000][state.stallRetries - 1] || 8000, ch = state.playing;
-      toast('Il canale si è bloccato: lo riavvio (' + state.stallRetries + '/' + STALL_RETRIES + ')…');
-      state.started = false;
-      clearTimeout(state.timers.stall);
+      // Attese crescenti (subito, 2 s, 5 s, 10 s): un server in difficoltà ha il tempo di riprendersi.
+      var wait = [0, 2000, 5000, 10000][state.stallRetries - 1] || 10000;
+      if (ch.vod && el.video.currentTime > 5) state.resumeAt = el.video.currentTime;          // film: si riprende da lì
+      state.started = false; state.recovering = true;
+      el.spinner.classList.add('on');
       state.timers.stall = setTimeout(function () { if (state.screen === 'player' && state.playing === ch) startStream(ch); }, wait);
-    } else {
-      state.started = false;
-      showPlayerError('Il canale continua a bloccarsi.');
+      return;
     }
+    state.started = false;
+    showPlayerError('Il canale si interrompe: la rete o il server del fornitore sono in difficoltà. Riprovo da solo ogni 30 secondi · ▲ ▼ per cambiare canale.', true);
+    state.timers.stall = setTimeout(function () {
+      if (state.screen !== 'player' || state.playing !== ch) return;
+      state.stallRetries = STALL_RETRIES - 1;                         // un altro tentativo, poi di nuovo l'attesa
+      el.perr.classList.add('hidden');
+      playerRecover('nuovo tentativo');
+    }, 30000);
   }
 
   // ---------------------------------------------------------------- Qualità
@@ -2240,21 +2304,28 @@
     hls.autoLevelCapping = cur - 1;
     hls.nextLoadLevel = cur - 1;
     net.recent = []; net.capped++;
-    toast('Rete lenta: abbasso la qualità per evitare blocchi', 3500);
+    Diag.time('Rete lenta: qualità abbassata di un gradino (senza avvisi)', 0);
     updateQualityLabel();
   }
 
+  // Durante la visione il cambio è "morbido" (nextLevel): la nuova qualità parte dal pezzo successivo, senza buttare
+  // il video già scaricato (currentLevel svuotava tutto e il video si fermava). All'avvio si sceglie subito.
   function applyQuality() {
     var hls = state.hls;
     if (!hls || !state.levels.length) { updateQualityLabel(); return; }
-    if (!state.quality) { hls.currentLevel = -1; updateQualityLabel(); return; }
+    var smooth = state.started;
+    if (!state.quality) {
+      hls.autoLevelCapping = -1;
+      if (smooth) hls.nextLevel = -1; else hls.currentLevel = -1;
+      updateQualityLabel(); return;
+    }
     // Il livello più alto che non supera la qualità scelta (o il più basso disponibile).
     var best = null;
     state.levels.forEach(function (l) {
       if (l.height <= state.quality && (!best || l.height > best.height || (l.height === best.height && l.bitrate > best.bitrate))) best = l;
     });
     if (!best) best = state.levels.reduce(function (a, b) { return a.height <= b.height ? a : b; });
-    hls.currentLevel = best.idx;
+    if (smooth) hls.nextLevel = best.idx; else hls.currentLevel = best.idx;
     updateQualityLabel();
   }
 
@@ -2403,7 +2474,7 @@
     if (b && !state.userShift && !v.paused && Date.now() - (state.lastAutoLive || 0) > 30000 && b > Math.max(AUTO_LIVE_LAG, liveTol(state.hls) * 2)) {
       state.lastAutoLive = Date.now();
       goLive(true);
-      toast('Il canale era rimasto indietro: riportato in diretta');
+      Diag.time('Canale rimasto indietro: riportato in diretta (senza avvisi)', 0);
       return;
     }
     // Solo se sei indietro perché l'hai voluto (◀, pausa): un piccolo ritardo dovuto alla rete non va segnalato.
