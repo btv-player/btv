@@ -3,7 +3,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- Config
-  var APP_VERSION = '1.12.10'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
+  var APP_VERSION = '1.12.11'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
   var PRESETS = [];      // nessuna lista precaricata: solo quelle che aggiungi tu
   // Guide TV gratuite in formato XMLTV (si possono disattivare o aggiungerne altre nelle Impostazioni).
   var DEFAULT_EPG = [];  // nessuna guida precaricata: quella della playlist + quelle che aggiungi tu
@@ -544,8 +544,8 @@
     w.innerHTML = '<div class="wl-title">Benvenuto in BTV</div>' +
       '<div class="wl-sub">BTV è un lettore: non contiene canali. Aggiungi la tua playlist o accedi con le credenziali del tuo fornitore.</div>' +
       '<div class="wl-buttons">' +
-      '<button class="btn focusable primary" data-action="openPair">' + Icons.svg('phone') + 'Dal telefono o dal PC</button>' +
-      '<button class="btn focusable" data-action="openLogin">' + Icons.svg('settings') + 'Accedi con utente e password</button>' +
+      (PC_KEYS ? '' : '<button class="btn focusable primary" data-action="openPair">' + Icons.svg('phone') + 'Dal telefono o dal PC</button>') +
+      '<button class="btn focusable' + (PC_KEYS ? ' primary' : '') + '" data-action="openLogin">' + Icons.svg('settings') + 'Accedi con utente e password</button>' +
       '<button class="btn focusable" data-action="openSettings">' + Icons.svg('list') + 'Inserisci l\'indirizzo</button>' +
       '</div>';
     el.grid.appendChild(w);
@@ -1432,6 +1432,12 @@
     var now = document.createElement('div'); now.className = 'cnow';
     var bar = document.createElement('div'); bar.className = 'cbar'; bar.appendChild(document.createElement('i'));
     d.appendChild(logo); d.appendChild(name); d.appendChild(now); d.appendChild(num); d.appendChild(star); d.appendChild(bar);
+    if (PC_KEYS) {
+      var act = document.createElement('div'); act.className = 'cact';
+      act.innerHTML = '<button class="cact-fav" title="Preferito">' + Icons.svg(state.favorites[ch.url] ? 'starf' : 'star') + '</button>' +
+        '<button class="cact-guide" title="Guida del canale">' + Icons.svg('guide') + '</button>';
+      d.appendChild(act);
+    }
     fillCardEpg(d, ch, Date.now());
     return d;
   }
@@ -1560,6 +1566,7 @@
 
   function openSettings() {
     state.returnFocus = Nav.current();
+    if (PC_KEYS) setPcSize(pcSize, true);
     renderPlaylists();
     renderEpgSources();
     updateMultiPrefLabel();
@@ -1587,6 +1594,81 @@
     $('add-m3u').classList.toggle('hidden', t !== 'm3u');
     $('tab-xt').classList.toggle('active', t === 'xt');
     $('tab-m3u').classList.toggle('active', t === 'm3u');
+  }
+
+  // ---------------------------------------------------------------- Interfaccia da PC (app Windows)
+  // Sulla TV tutto scala con la larghezza dello schermo (vista dal divano); sul PC la dimensione è fissa, a misura di
+  // monitor, e si sceglie (Impostazioni → Dimensione, oppure Ctrl + / Ctrl −).
+  var PC_SIZES = [11, 12.5, 14], PC_SIZE_NAMES = ['piccola', 'media', 'grande'];
+  var pcSize = Math.max(0, Math.min(2, +Store.get('pcSize', 1) || 0));
+  function setPcSize(i, quiet) {
+    if (!PC_KEYS) return;
+    pcSize = Math.max(0, Math.min(PC_SIZES.length - 1, i));
+    Store.set('pcSize', pcSize);
+    document.documentElement.style.fontSize = PC_SIZES[pcSize] + 'px';
+    [gridV, hgV, pickV].forEach(function (v) { v.rowH = 0; v.itemW = 0; if (v.attached) { v.refresh(); v.update(); } });
+    var b = $('opt-size');
+    if (b) setIc(b, 'search', 'Dimensione: ' + PC_SIZE_NAMES[pcSize]);
+    if (!quiet) toast('Dimensione: ' + PC_SIZE_NAMES[pcSize]);
+  }
+
+  // Volume (ricordato) e muto
+  function setVolume(v) {
+    v = Math.max(0, Math.min(1, Math.round(v * 20) / 20));
+    el.video.volume = v;
+    if (v > 0 && el.video.muted) el.video.muted = false;
+    Store.set('volume', v);
+    updateVolume();
+  }
+  function setMuted(m) { el.video.muted = !!m; Store.set('muted', !!m); updateVolume(); }
+  function updateVolume() {
+    var bar = $('osd-vol');
+    if (!bar) return;
+    var v = el.video.muted ? 0 : el.video.volume;
+    bar.querySelector('.vol-track i').style.width = Math.round(v * 100) + '%';
+    bar.setAttribute('data-v', Math.round(v * 100) + '%');
+    setIc($('osd-mute'), v ? 'audio' : 'mute');
+  }
+
+  // Indietro in alto: visibile quando c'è un livello a cui tornare
+  function updatePcBack() {
+    var b = $('btn-back');
+    if (!b) return;
+    var show = state.screen === 'browse' && (!!state.query || state.group !== '__home');
+    if (b.classList.contains('hidden') === show) b.classList.toggle('hidden', !show);
+  }
+
+  // Menu del tasto destro su un canale
+  function ctxClose() { var m = $('ctxmenu'); if (m && !m.classList.contains('hidden')) { m.classList.add('hidden'); m.innerHTML = ''; } }
+  function ctxOpen(idx, x, y) {
+    var ch = state.filtered[idx], m = $('ctxmenu');
+    if (!ch || !m) return;
+    var items = ch.vod ? [['play', 'Apri', 'open']] : [
+      ['play', 'Guarda', 'open'],
+      [state.favorites[ch.url] ? 'starf' : 'star', state.favorites[ch.url] ? 'Togli dai preferiti' : 'Aggiungi ai preferiti', 'fav'],
+      ['guide', 'Guida del canale', 'guide']
+    ];
+    m.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.setAttribute('data-ctx', it[2]); b.setAttribute('data-idx', idx);
+      setIc(b, it[0], it[1]);
+      m.appendChild(b);
+    });
+    m.classList.remove('hidden');
+    var r = m.getBoundingClientRect();
+    m.style.left = Math.min(x, window.innerWidth - r.width - 8) + 'px';
+    m.style.top = Math.min(y, window.innerHeight - r.height - 8) + 'px';
+  }
+  function cardAct(what, idx) {
+    var ch = state.filtered[idx];
+    if (!ch) return;
+    if (what === 'fav') {
+      toggleFav(ch);
+      var c = gridV.el(idx), on = !!state.favorites[ch.url];
+      if (c) { c.classList.toggle('fav', on); var f = c.querySelector('.cact-fav'); if (f) f.innerHTML = Icons.svg(on ? 'starf' : 'star'); }
+    } else if (what === 'guide') openGuide(state.filtered, idx);
+    else { var card = gridV.el(idx); if (card) { Nav.focus(card); activate(card); } }
   }
 
   function closeSettings() {
@@ -2416,7 +2498,7 @@
     var help = el.osd.querySelector('.osd-help');
     if (help._live === undefined) help._live = help.textContent;
     help.textContent = ch.vod ? '◀ ▶ sulla barra: indietro / avanti (premi più volte per andare più veloce) · OK: vai lì / pausa · ▲ ▼ barra e pulsanti · Indietro: elenco' :
-      PC_KEYS ? '▲ ▼ canale · ◀ ▶ indietro / avanti 30s · Spazio: pausa · Invio: menu · F11 o doppio clic: schermo intero · Esc: indietro' : help._live;
+      PC_KEYS ? '▲ ▼ canale · ◀ ▶ indietro / avanti 30s · clic o Spazio: pausa · rotellina o + −: volume · M: muto · doppio clic o F11: schermo intero · Esc: indietro' : help._live;
     el.osd.classList.remove('hidden');
     if (withFocus) Nav.setRoot(el.osd, Nav.current() && el.osd.contains(Nav.current()) ? Nav.current() : el.osdPause);
     clearTimeout(state.timers.osd);
@@ -3433,6 +3515,12 @@
       toast('Playlist eliminata');
     },
     openPair: function () { openPair(); },
+    pcBack: function () { handleBack(); },
+    pcFullscreen: function () { if (window.BTV_DESKTOP) window.BTV_DESKTOP.fullscreen(); },
+    zapUp: function () { zap(1); showOsd(true); },
+    zapDown: function () { zap(-1); showOsd(true); },
+    toggleMute: function () { setMuted(!el.video.muted); showOsd(true); },
+    cyclePcSize: function () { setPcSize((pcSize + 1) % PC_SIZES.length); },
     toggleReorder: function () { if (state.reorder) stopReorder(); else startReorder(); },
     previewFull: function () {
       var ch = state.pv.ch;
@@ -3703,7 +3791,26 @@
       if (!osdVisible()) showOsd(false);
       cursorTimer = setTimeout(function () { if (state.screen === 'player' && !osdVisible()) document.body.classList.add('nocursor'); }, OSD_TIME + 500);
     }, true);
-    el.video.addEventListener('dblclick', function () { window.BTV_DESKTOP.fullscreen(); });
+    el.video.addEventListener('dblclick', function () { clearTimeout(pcClickTimer); window.BTV_DESKTOP.fullscreen(); });
+    document.addEventListener('wheel', function (e) {
+      if (state.screen !== 'player' || state.guide || state.picker) return;
+      e.preventDefault();
+      setVolume(el.video.volume + (e.deltaY < 0 ? 0.05 : -0.05));
+      showOsd(false);
+    }, { passive: false });
+    document.addEventListener('contextmenu', function (e) {
+      e.preventDefault();
+      var c = e.target.closest ? e.target.closest('#grid .card') : null;
+      if (c && state.screen === 'browse') ctxOpen(+c.getAttribute('data-idx'), e.clientX, e.clientY);
+      else ctxClose();
+    });
+    el.grid.addEventListener('scroll', ctxClose);
+    window.addEventListener('resize', function () { [gridV, hgV].forEach(function (v) { if (v.attached) v.update(); }); });
+    el.video.volume = +Store.get('volume', 1);
+    el.video.muted = !!Store.get('muted', false);
+    el.video.addEventListener('volumechange', updateVolume);
+    setPcSize(pcSize, true);
+    updateVolume();
   }
   var lastPtr = '';
   document.addEventListener('mousemove', function (e) {               // puntatore del telecomando LG (solo se si muove davvero)
@@ -3719,6 +3826,7 @@
     var t = Date.now();
     if (e.repeat && t - lastKeyAt < 70) { e.preventDefault(); return; }
     lastKeyAt = t;
+    if (PC_KEYS && pcKey(e, k, ae)) { e.preventDefault(); return; }
     if (ae && ae.tagName === 'INPUT') {
       // Modalità scrittura: OK/Fine/Indietro/▲▼ chiudono la tastiera.
       if (k === 13 || k === 65376 || k === 65385 || k === 10009 || k === 461 || k === 27 || k === 38 || k === 40) {
@@ -3731,6 +3839,27 @@
     if (handleAction(keyToAction(k))) e.preventDefault();
   });
 
+  // Scorciatoie da PC. true se il tasto è stato usato.
+  function pcKey(e, k, ae) {
+    var typing = ae && ae.tagName === 'INPUT';
+    ctxClose();
+    if (e.ctrlKey && k === 70) {                                       // Ctrl+F: cerca
+      if (state.screen !== 'browse') { if (state.screen === 'player') closePlayer(); else if (state.screen === 'settings') closeSettings(); }
+      if (state.screen === 'browse') { Nav.focus(el.search); el.search.focus(); el.search.select(); }
+      return true;
+    }
+    if (e.ctrlKey && (k === 187 || k === 107)) { setPcSize(pcSize + 1); return true; }   // Ctrl +
+    if (e.ctrlKey && (k === 189 || k === 109)) { setPcSize(pcSize - 1); return true; }   // Ctrl −
+    if (e.ctrlKey && (k === 48 || k === 96)) { setPcSize(1); return true; }              // Ctrl 0
+    if (typing || e.ctrlKey || e.altKey) return false;
+    if (state.screen === 'player') {
+      if (k === 77) { setMuted(!el.video.muted); showOsd(false); toast(el.video.muted ? 'Audio disattivato' : 'Audio attivo', 1500); return true; }
+      if (k === 187 || k === 107) { setVolume(el.video.volume + 0.05); showOsd(false); return true; }
+      if (k === 189 || k === 109) { setVolume(el.video.volume - 0.05); showOsd(false); return true; }
+    }
+    return false;
+  }
+
   var searchTimer = null;
   el.search.addEventListener('input', function () {
     clearTimeout(searchTimer);
@@ -3741,9 +3870,25 @@
   });
 
   // Supporto mouse / touch (browser, telecomandi "puntatore" LG Magic Remote).
+  var pcClickTimer = null;
   document.addEventListener('click', function (e) {
     var cl = function (sel) { return e.target.closest ? e.target.closest(sel) : null; };
     if (state.diagOpen) { closeDiag(); return; }
+    if (PC_KEYS) {
+      var cx = cl('#ctxmenu button');
+      if (cx) { var ci = +cx.getAttribute('data-idx'), cw = cx.getAttribute('data-ctx'); ctxClose(); cardAct(cw, ci); return; }
+      ctxClose();
+      var ca = cl('.cact button');
+      if (ca) { var cc = cl('.card'); cardAct(ca.classList.contains('cact-fav') ? 'fav' : 'guide', +cc.getAttribute('data-idx')); return; }
+      var vb = cl('#osd-vol');
+      if (vb) { var vr = vb.querySelector('.vol-track').getBoundingClientRect(); setVolume((e.clientX - vr.left) / vr.width); showOsd(false); return; }
+      // Clic sul video: pausa / riprendi (atteso un attimo: se è un doppio clic diventa schermo intero)
+      if (state.screen === 'player' && !state.guide && !state.picker && !cl('.focusable') && !cl('#osd') && !cl('#live-badge')) {
+        clearTimeout(pcClickTimer);
+        pcClickTimer = setTimeout(function () { togglePause(); showOsd(false); }, 260);
+        return;
+      }
+    }
     var sk = cl('#osd-seek');
     if (sk && state.screen === 'player' && vodDur()) {
       var rc = sk.querySelector('.seek-track').getBoundingClientRect();
@@ -3818,6 +3963,7 @@
     if (state.screen === 'player') { if (osdVisible()) updateShift(); updateLiveBadge(); playerWatchdog(); }
     else el.liveBadge.classList.add('hidden');
     if (state.screen === 'multi' && state.multi) { updateTileLive(); if (!background) tileWatchdog(); }
+    if (PC_KEYS) updatePcBack();
   }, 1000);
   show('browse', el.search);
   loadActive();

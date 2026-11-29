@@ -2,6 +2,8 @@
 #   powershell -ExecutionPolicy Bypass -File .\tools\build-win.ps1
 # L'exe (desktop\BTV.cs) usa il motore di Edge già presente in Windows (WebView2) e contiene la cartella www
 # (la stessa app delle TV) e le librerie WebView2 di Microsoft. Si compila con il compilatore C# incluso in Windows.
+#   -Out <file.exe>   per crearlo altrove (es. mentre BTV-Windows.exe è aperto)
+param([string]$Out = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $desk = Join-Path $root 'desktop'
@@ -65,7 +67,7 @@ $w.Write($png); $w.Flush()
 [IO.File]::WriteAllBytes((Join-Path $obj 'btv.ico'), $ico.ToArray())
 
 New-Item -ItemType Directory -Force (Join-Path $root 'dist') | Out-Null
-$out = Join-Path $root 'dist\BTV-Windows.exe'
+$out = if ($Out) { $Out } else { Join-Path $root 'dist\BTV-Windows.exe' }
 Write-Host "Compilo BTV $ver per Windows..." -ForegroundColor Cyan
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /utf8output "/out:$out" "/win32icon:$(Join-Path $obj 'btv.ico')" `
   /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll `
@@ -75,4 +77,4 @@ Write-Host "Compilo BTV $ver per Windows..." -ForegroundColor Cyan
   (Join-Path $desk 'BTV.cs') (Join-Path $obj 'BuildInfo.cs')
 if ($LASTEXITCODE -ne 0) { throw "Compilazione non riuscita" }
 $mb = [math]::Round((Get-Item $out).Length / 1MB, 1)
-Write-Host "Pronto: dist\BTV-Windows.exe ($mb MB, versione $ver)" -ForegroundColor Green
+Write-Host "Pronto: $out ($mb MB, versione $ver)" -ForegroundColor Green

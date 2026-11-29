@@ -655,3 +655,49 @@ html, body { background: #050816; }
 
 /* App per Windows: puntatore nascosto nel lettore dopo qualche secondo fermo */
 body.nocursor, body.nocursor * { cursor: none !important; }
+
+/* ---------- App per Windows: interfaccia da PC (mouse e tastiera, monitor vicino) ---------- */
+/* La dimensione la fissa app.js (html font-size 11 / 12.5 / 14 px), non più la larghezza della finestra. */
+.pc-only { display: none !important; }
+body.platform-windows .pc-only { display: revert !important; }
+body.platform-windows .pc-only.hidden { display: none !important; }
+body.platform-windows .tv-only { display: none !important; }
+body.platform-windows #btn-back { display: inline-flex !important; align-items: center; margin-right: 1rem; }
+body.platform-windows #btn-back.hidden { display: none !important; }
+body.platform-windows #btn-full { display: inline-flex !important; align-items: center; justify-content: center; margin-right: .8rem; }
+#hint-pc { font-size: 1rem; color: #5b6690; padding-top: .7rem; }
+
+/* Al passaggio del mouse si evidenzia come con il telecomando (più leggero) */
+body.platform-windows .btn:hover, body.platform-windows .ibtn:hover { border-color: #fff; }
+body.platform-windows .group:hover { background: rgba(255, 255, 255, .08); }
+body.platform-windows .card:hover { border-color: rgba(255, 255, 255, .7); }
+body.platform-windows .focusable, body.platform-windows .card, body.platform-windows .group { cursor: pointer; }
+
+/* Card: ★ e guida al passaggio del mouse */
+.cact { display: none; }
+body.platform-windows .card:hover .cact, body.platform-windows .card.focused .cact { display: flex; position: absolute; top: .5rem; right: .5rem; z-index: 3; }
+.cact button { width: 2.4rem; height: 2.4rem; margin-left: .35rem; border-radius: 50%; border: .1rem solid rgba(255, 255, 255, .35);
+  background: rgba(8, 12, 28, .9); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.cact button:hover { background: #2f6bff; border-color: #2f6bff; }
+.cact .ic, .cact svg { width: 1.3rem; height: 1.3rem; margin: 0; }
+body.platform-windows .card:hover .cstar, body.platform-windows .card.focused .cstar { display: none; }
+
+/* Menu del tasto destro */
+#ctxmenu { position: fixed; z-index: 60; min-width: 16rem; padding: .4rem; border-radius: .8rem; background: #141a2c;
+  border: .1rem solid rgba(80, 130, 255, .45); box-shadow: 0 .8rem 2.4rem rgba(0, 0, 0, .6); }
+#ctxmenu button { display: flex; align-items: center; width: 100%; padding: .7rem 1rem; border: 0; border-radius: .5rem;
+  background: none; color: #e8eaf0; font-size: 1.1rem; text-align: left; cursor: pointer; }
+#ctxmenu button:hover { background: #2f6bff; }
+
+/* Lettore: volume */
+body.platform-windows .vol { display: inline-flex !important; align-items: center; width: 9rem; height: 2.6rem; margin: 0 .8rem .5rem .1rem; cursor: pointer; position: relative; }
+.vol-track { position: relative; width: 100%; height: .45rem; border-radius: .3rem; background: rgba(255, 255, 255, .22); }
+.vol-track i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: .3rem; background: #fff; }
+.vol:hover .vol-track { height: .65rem; }
+.vol:hover::after { content: attr(data-v); position: absolute; top: -1.6rem; left: 50%; transform: translateX(-50%); font-size: 1rem; color: #fff; }
+
+/* Avvisi sopra la barra del lettore, non sopra i pulsanti */
+body.platform-windows #toast { bottom: 11rem; }
+
+/* Impostazioni: Indietro in alto */
+body.platform-windows .settings-top { display: block !important; margin-bottom: 1rem; }

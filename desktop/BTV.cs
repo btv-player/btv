@@ -41,13 +41,14 @@ static class Program
                 return Assembly.Load(b);
             }
         };
+        bool debug = Array.IndexOf(args, "--debug") >= 0;          // prova: gira a parte (dati suoi), anche con BTV aperta
         bool created;
-        using (Mutex m = new Mutex(true, "BTV-Windows-single-instance", out created))
+        using (Mutex m = new Mutex(true, debug ? "BTV-Windows-debug" : "BTV-Windows-single-instance", out created))
         {
             if (!created) return;                                   // BTV è già aperta
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(Host.Create(Array.IndexOf(args, "--debug") >= 0));
+            Application.Run(Host.Create(debug));
         }
     }
 }
@@ -91,9 +92,9 @@ class MainForm : Form
         FormClosed += delegate { SetThreadExecutionState(ES_CONTINUOUS); };
     }
 
-    static string Root()
+    string Root()
     {
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BTV");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), debug ? "BTV-debug" : "BTV");
     }
 
     // L'app (www) si estrae una volta per versione in %LOCALAPPDATA%\BTV\app-<versione>; le versioni vecchie si cancellano.

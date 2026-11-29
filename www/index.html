@@ -23,11 +23,13 @@
     </aside>
     <main id="main">
       <header id="topbar">
+        <button id="btn-back" class="btn focusable top-btn pc-only hidden" data-action="pcBack" title="Indietro (Esc)"><i data-ic="back"></i>Indietro</button>
         <div class="search-wrap"><i data-ic="search"></i><input id="search" class="focusable" type="text" placeholder="Cerca un canale…" autocomplete="off" spellcheck="false"></div>
         <div class="top-space"></div>
         <div id="playlist-name"></div>
         <div id="clock"></div>
         <button id="btn-multi" class="btn focusable top-btn" data-action="openMulti"><i data-ic="multi"></i>Multivisione</button>
+        <button id="btn-full" class="ibtn focusable pc-only" data-action="pcFullscreen" title="Schermo intero (F11)"><i data-ic="fullscreen"></i></button>
         <button id="btn-settings" class="ibtn focusable" data-action="openSettings" title="Impostazioni"><i data-ic="settings"></i></button>
       </header>
 
@@ -64,7 +66,8 @@
       <div id="status"></div>
       <div id="grid-tools" class="hidden"><button id="btn-reorder" class="btn focusable" data-action="toggleReorder"><i data-ic="swap"></i>Riordina preferiti</button><span id="reorder-hint"></span></div>
       <div id="grid"></div>
-      <div id="hint">OK: guarda · Play / Info / Verde: guida del canale · Menu / Rosso: preferito · Indietro: torna alla Home</div>
+      <div id="hint" class="tv-only">OK: guarda · Play / Info / Verde: guida del canale · Menu / Rosso: preferito · Indietro: torna alla Home</div>
+      <div id="hint-pc" class="pc-only">Clic: guarda · ★ e guida passando col mouse, oppure tasto destro · Ctrl+F: cerca · Ctrl + / Ctrl −: dimensione · Esc: indietro</div>
     </main>
   </section>
 
@@ -110,6 +113,12 @@
         <button class="btn focusable hidden" id="osd-audio" data-action="cycleAudio"><i data-ic="audio"></i>Audio</button>
         <button class="btn focusable hidden" id="osd-subs" data-action="cycleSubs"><i data-ic="subs"></i>No</button>
         <button class="btn focusable" id="osd-fav" data-action="toggleFavPlaying"><i data-ic="star"></i></button>
+        <span class="osd-sep pc-only"></span>
+        <button class="btn focusable pc-only" data-action="zapDown" title="Canale precedente (Pag↓)"><i data-ic="down"></i></button>
+        <button class="btn focusable pc-only" data-action="zapUp" title="Canale successivo (Pag↑)"><i data-ic="up"></i></button>
+        <button class="btn focusable pc-only" id="osd-mute" data-action="toggleMute" title="Muto (M)"><i data-ic="audio"></i></button>
+        <div class="vol pc-only" id="osd-vol" title="Volume (+ / − o rotellina)"><div class="vol-track"><i></i></div></div>
+        <button class="btn focusable pc-only" data-action="pcFullscreen" title="Schermo intero (F11 o doppio clic)"><i data-ic="fullscreen"></i></button>
       </div>
       <div class="osd-help">▲ ▼ cambia canale · ◀ ▶ indietro / avanti 30s · Menu: lista canali · Giallo: canale precedente · Indietro: Home</div>
     </div>
@@ -118,11 +127,12 @@
   <!-- ===== Impostazioni ===== -->
   <section id="settings" class="screen">
     <div class="settings-wrap">
+      <div class="settings-top pc-only"><button class="btn focusable" data-action="closeSettings" title="Indietro (Esc)"><i data-ic="back"></i>Indietro</button></div>
       <h1>Impostazioni</h1>
 
       <h2>Le tue playlist</h2>
       <div id="pl-list"></div>
-      <div class="form-row">
+      <div class="form-row tv-only">
         <button class="btn focusable" data-action="openPair"><i data-ic="phone"></i>Gestisci le liste dal telefono o dal PC</button>
       </div>
 
@@ -130,7 +140,7 @@
       <div class="form-row tabs">
         <button class="btn focusable tab active" id="tab-xt" data-action="addTab" data-tab="xt"><i data-ic="settings"></i>Account Xtream Codes</button>
         <button class="btn focusable tab" id="tab-m3u" data-action="addTab" data-tab="m3u"><i data-ic="list"></i>Playlist M3U</button>
-        <button class="btn focusable" data-action="openPair"><i data-ic="phone"></i>Dal telefono o dal PC</button>
+        <button class="btn focusable tv-only" data-action="openPair"><i data-ic="phone"></i>Dal telefono o dal PC</button>
       </div>
       <div class="add-panel" id="add-xt">
         <div class="form-row">
@@ -154,7 +164,7 @@
         <p class="hint">Un indirizzo che finisce di solito in .m3u o .m3u8: BTV lo usa così com'è. Se contiene anche film e serie,
           compaiono in <b>On demand</b> (film, serie e sport registrati), separati dai canali. Se hai utente e password del fornitore, l'account Xtream è più leggero.</p>
       </div>
-      <p class="hint">Dal telefono o dal PC: inquadri il codice QR (o scrivi il codice sul sito) e da lì aggiungi, attivi o elimini playlist e guide, senza scrivere col telecomando. Puoi sempre anche scriverle qui.</p>
+      <p class="hint tv-only">Dal telefono o dal PC: inquadri il codice QR (o scrivi il codice sul sito) e da lì aggiungi, attivi o elimini playlist e guide, senza scrivere col telecomando. Puoi sempre anche scriverle qui.</p>
 
       <h2>Guida TV (EPG)</h2>
       <div class="form-row">
@@ -175,6 +185,8 @@
         <button class="btn focusable opt" id="opt-dead" data-action="toggleHideDead"><i data-ic="warning"></i>Canali non funzionanti</button>
         <button class="btn focusable opt" data-action="clearDead"><i data-ic="refresh"></i>Riprova tutti i canali non funzionanti</button>
         <button class="btn focusable opt" id="multi-pref" data-action="cycleMultiPref"><i data-ic="multi"></i>Multivisione: riquadri</button>
+
+        <button class="btn focusable opt pc-only" id="opt-size" data-action="cyclePcSize"><i data-ic="search"></i>Dimensione</button>
 
         <div class="opt-group">Prestazioni e aggiornamenti</div>
         <button class="btn focusable opt" id="opt-perf" data-action="cyclePerf"><i data-ic="quality"></i>Prestazioni</button>
@@ -197,6 +209,9 @@
       <p class="note" id="app-version"></p>
     </div>
   </section>
+
+  <!-- ===== Menu del tasto destro sui canali (solo PC) ===== -->
+  <div id="ctxmenu" class="hidden"></div>
 
   <!-- ===== Diagnostica (finestra sopra lo schermo: Indietro o OK per chiudere) ===== -->
   <div id="diag-panel" class="hidden">

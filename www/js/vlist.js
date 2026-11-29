@@ -44,6 +44,10 @@ var VList = (function () {
     this.attached = true;
     this.box.scrollTop = 0;
     this.update();
+    // Il contenitore può essere appena comparso (misure non ancora definitive): si ricontrolla al fotogramma dopo,
+    // altrimenti con tante colonne restava disegnato solo il primo blocco finché non si scorreva.
+    var self = this;
+    (window.requestAnimationFrame || setTimeout)(function () { if (self.attached) self.update(); });
   };
 
   VList.prototype.make = function (i) {
