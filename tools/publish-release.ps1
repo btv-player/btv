@@ -67,67 +67,33 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Compilazione non riuscita" }
   $sha = (Get-FileHash dist\BTV.apk -Algorithm SHA256).Hash.ToLower()
 
-  Write-Host "Creo BTV per Windows..." -ForegroundColor Cyan
-  & powershell -ExecutionPolicy Bypass -File tools\build-win.ps1
-  if ($LASTEXITCODE -ne 0) { throw "Creazione dell'app per Windows non riuscita" }
-  $shaWin = (Get-FileHash dist\BTV-Windows.exe -Algorithm SHA256).Hash.ToLower()
-
   Write-Host "Firmo l'aggiornamento per LG / Samsung..." -ForegroundColor Cyan
   $web = node tools/sign-web.js publish | ConvertFrom-Json
   if ($LASTEXITCODE -ne 0 -or -not $web.sig) { throw "Firma dell'aggiornamento TV non riuscita" }
 
   Write-Host "Carico la release $tag su GitHub..." -ForegroundColor Cyan
-  & $gh release create $tag dist\BTV.apk dist\BTV-Windows.exe --repo $repo --title "BTV $ver" --notes "BTV $ver per Fire TV / Android TV (BTV.apk) e per Windows (BTV-Windows.exe, non va installato: si apre e basta). SHA-256 dell'APK: $sha · SHA-256 dell'exe: $shaWin"
+  & $gh release create $tag dist\BTV.apk --repo $repo --title "BTV $ver" --notes "BTV $ver per Fire TV / Android TV. SHA-256 dell'APK: $sha"
   if ($LASTEXITCODE -ne 0) { throw "Creazione della release non riuscita" }
 
-  $json = [ordered]@{
+  # La voce "win" (app per Windows, pubblicata a parte con tools\publish-win.ps1) resta com'era.
+  $oldWin = $null
+  try { $oldWin = (Get-Content (Join-Path $root 'www\version.json') -Raw | ConvertFrom-Json).win } catch { }
+  $data = [ordered]@{
     version = $ver
     apk = [ordered]@{ url = "https://github.com/$repo/releases/download/$tag/BTV.apk"; sha256 = $sha }
     web = [ordered]@{ url = $web.url; sig = $web.sig }
-  } | ConvertTo-Json
+  }
+  if ($oldWin) { $data.win = [ordered]@{ version = $oldWin.version; url = $oldWin.url; sha256 = $oldWin.sha256 } }
+  $json = $data | ConvertTo-Json
   [IO.File]::WriteAllText((Join-Path $root 'www\version.json'), $json + "`n")
   git add www/version.json updates/web android/app/build.gradle   # build.gradle: versione scritta da patch-android
   git commit -q -m "Versione $ver pubblicata"
   git push -q
 
-  # Il sito (version.json e aggiornamento per le TV) lo pubblica GitHub dopo il push. A volte la pubblicazione fallisce
-  # per un problema temporaneo di GitHub ("No artifacts named github-pages"): in quel caso si rilancia da soli,
-  # fino a 3 tentativi, e alla fine si controlla che il sito indichi davvero la nuova versione.
-  Write-Host "Aspetto che GitHub aggiorni il sito..." -ForegroundColor Cyan
-  $commit = (git rev-parse HEAD).Trim()
-  $runId = $null
-  for ($i = 0; $i -lt 40 -and -not $runId; $i++) {
-    Start-Sleep -Seconds 5
-    $runId = & $gh run list --repo $repo --workflow pages.yml --commit $commit --limit 1 --json databaseId --jq '.[0].databaseId'
-  }
-  $siteOk = $false
-  for ($attempt = 1; $attempt -le 3 -and $runId; $attempt++) {
-    & $gh run watch $runId --repo $repo --exit-status --interval 10 | Out-Null
-    if ($LASTEXITCODE -eq 0) { $siteOk = $true; break }
-    if ($attempt -eq 3) { break }
-    Write-Host "GitHub non ha pubblicato il sito (tentativo $attempt): riprovo..." -ForegroundColor Yellow
-    Start-Sleep -Seconds 20
-    $prev = & $gh run list --repo $repo --workflow pages.yml --limit 1 --json databaseId --jq '.[0].databaseId'
-    & $gh workflow run pages.yml --repo $repo --ref main | Out-Null
-    $runId = $null
-    for ($i = 0; $i -lt 40; $i++) {
-      Start-Sleep -Seconds 5
-      $id = & $gh run list --repo $repo --workflow pages.yml --limit 1 --json databaseId --jq '.[0].databaseId'
-      if ($id -and $id -ne $prev) { $runId = $id; break }
-    }
-  }
-  $online = ''
-  if ($siteOk) {
-    for ($i = 0; $i -lt 12; $i++) {
-      try { $online = (Invoke-RestMethod "https://btv-player.github.io/btv/version.json?x=$([DateTime]::Now.Ticks)" -UseBasicParsing).version } catch { $online = '' }
-      if ($online -eq $ver) { break }
-      Start-Sleep -Seconds 10
-    }
-  }
-  if ($online -ne $ver) {
-    throw "La release $tag e' su GitHub, ma il sito non si e' aggiornato (indica '$online'). Le app non vedono ancora ${ver}: riprova piu' tardi con 'gh workflow run pages.yml --repo $repo'."
-  }
-  Write-Host "Sito aggiornato: indica la versione $ver." -ForegroundColor Green
+  # Il sito (version.json e aggiornamento per le TV) lo pubblica GitHub dopo il push: si aspetta e si controlla
+  # (con nuovi tentativi se GitHub fallisce).
+  & powershell -ExecutionPolicy Bypass -File tools\wait-pages.ps1 -Expect $ver
+  if ($LASTEXITCODE -ne 0) { throw "La release $tag e' su GitHub, ma il sito non indica ancora ${ver}: riprova piu' tardi con 'gh workflow run pages.yml --repo $repo'." }
 
   Write-Host ""
   Write-Host "Fatto: BTV $ver pubblicata. Le app la segnaleranno al prossimo ritorno nella Home." -ForegroundColor Green

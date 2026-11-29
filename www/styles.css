@@ -652,3 +652,6 @@ html, body { background: #050816; }
 .card.vfolder .cname { font-weight: 600; }
 .card.vod .cnow { color: #9fb6ff; }
 .card.vod .cnum { color: #ffc93c; }
+
+/* App per Windows: puntatore nascosto nel lettore dopo qualche secondo fermo */
+body.nocursor, body.nocursor * { cursor: none !important; }

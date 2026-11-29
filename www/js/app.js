@@ -3,7 +3,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- Config
-  var APP_VERSION = '1.12.9'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
+  var APP_VERSION = '1.12.10'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
   var PRESETS = [];      // nessuna lista precaricata: solo quelle che aggiungi tu
   // Guide TV gratuite in formato XMLTV (si possono disattivare o aggiungerne altre nelle Impostazioni).
   var DEFAULT_EPG = [];  // nessuna guida precaricata: quella della playlist + quelle che aggiungi tu
@@ -84,6 +84,8 @@
   var platform = detectPlatform();
   // Va calcolato dopo platform (prima era sopra e risultava sempre falso: la TV diceva "si installa dal PC").
   var TV_SELF_UPDATE = (platform === 'webos' || platform === 'tizen') && !!window.BTV_VERIFY;
+  // App per Windows: tastiera e mouse invece del telecomando (frecce subito attive nel lettore, puntatore, doppio clic).
+  var PC_KEYS = platform === 'windows';
   // BTV funziona solo come app installata su TV e Fire TV: nessun accesso da browser o telefono
   // (il browser resta solo per lo sviluppo, su questo PC).
   if (platform === 'web' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
@@ -954,6 +956,13 @@
     fetch(VERSION_URL + '?v=' + Math.floor(now / 60000), { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (v) {
+        if (platform === 'windows') {
+          var wv = v && v.win;
+          var ok = wv && typeof wv.version === 'string' && /^\d+\.\d+\.\d+$/.test(wv.version) && newerVersion(wv.version, APP_VERSION) &&
+            typeof wv.url === 'string' && wv.url.indexOf(UPDATE_PREFIX) === 0;
+          showUpdateBox(ok ? { version: wv.version, win: { url: wv.url } } : null);
+          done(); return;
+        }
         if (!v || typeof v.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(v.version) || !newerVersion(v.version, APP_VERSION)) {
           showUpdateBox(null); done(); return;
         }
@@ -1008,8 +1017,8 @@
         })
         .catch(function (e) { toast('Aggiornamento non riuscito: ' + (e && e.message || 'errore'), 7000); });
     } else if (platform === 'windows') {
-      window.BTV_DESKTOP.openUpdate();
-      toast('Si apre la pagina di BTV: scarica BTV-Windows.exe e usalo al posto di questo', 8000);
+      window.BTV_DESKTOP.openUpdate(u.win && u.win.url);
+      toast('Il browser scarica la nuova BTV-Windows.exe: chiudi questa e apri quella nuova', 9000);
     } else if (platform === 'web') {
       location.reload();
     } else {
@@ -2406,7 +2415,8 @@
     updateShift();
     var help = el.osd.querySelector('.osd-help');
     if (help._live === undefined) help._live = help.textContent;
-    help.textContent = ch.vod ? '◀ ▶ sulla barra: indietro / avanti (premi più volte per andare più veloce) · OK: vai lì / pausa · ▲ ▼ barra e pulsanti · Indietro: elenco' : help._live;
+    help.textContent = ch.vod ? '◀ ▶ sulla barra: indietro / avanti (premi più volte per andare più veloce) · OK: vai lì / pausa · ▲ ▼ barra e pulsanti · Indietro: elenco' :
+      PC_KEYS ? '▲ ▼ canale · ◀ ▶ indietro / avanti 30s · Spazio: pausa · Invio: menu · F11 o doppio clic: schermo intero · Esc: indietro' : help._live;
     el.osd.classList.remove('hidden');
     if (withFocus) Nav.setRoot(el.osd, Nav.current() && el.osd.contains(Nav.current()) ? Nav.current() : el.osdPause);
     clearTimeout(state.timers.osd);
@@ -3575,7 +3585,12 @@
       // l'azione (cambio canale, spostamento, conferma) arriva dalla pressione successiva.
       // I tasti dedicati (CH+/CH−, colori, play, numeri) agiscono subito.
       var osdOn = osdVisible() && Nav.current() && el.osd.contains(Nav.current());
-      if (!osdOn && (a === 'up' || a === 'down' || a === 'left' || a === 'right' || a === 'enter')) {
+      if (PC_KEYS && !osdOn && (a === 'left' || a === 'right')) {
+        if (state.playing && state.playing.vod && !el.seek.classList.contains('hidden')) { Nav.setRoot(el.osd, el.seek); seekMove(a === 'left' ? -1 : 1); }
+        else seekBy(a === 'left' ? -SEEK_STEP : SEEK_STEP);
+        return true;
+      }
+      if (!osdOn && (a === 'enter' || (!PC_KEYS && (a === 'up' || a === 'down' || a === 'left' || a === 'right')))) {
         showOsd(false);
         Nav.setRoot(el.osd, state.playing && state.playing.vod && !el.seek.classList.contains('hidden') ? el.seek : behindLive() ? el.osdLive : el.osdPause);
         showOsd(true);
@@ -3679,6 +3694,17 @@
   document.addEventListener('keydown', armIdle, true);
   document.addEventListener('mousedown', armIdle, true);
   document.addEventListener('touchstart', armIdle, true);
+  if (PC_KEYS) {
+    var cursorTimer = null;
+    document.addEventListener('mousemove', function () {
+      document.body.classList.remove('nocursor');
+      clearTimeout(cursorTimer);
+      if (state.screen !== 'player') return;
+      if (!osdVisible()) showOsd(false);
+      cursorTimer = setTimeout(function () { if (state.screen === 'player' && !osdVisible()) document.body.classList.add('nocursor'); }, OSD_TIME + 500);
+    }, true);
+    el.video.addEventListener('dblclick', function () { window.BTV_DESKTOP.fullscreen(); });
+  }
   var lastPtr = '';
   document.addEventListener('mousemove', function (e) {               // puntatore del telecomando LG (solo se si muove davvero)
     var pos = e.screenX + ',' + e.screenY;

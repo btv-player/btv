@@ -239,12 +239,17 @@ powershell -ExecutionPolicy Bypass -File .\tools\install-lg.ps1 192.168.1.60
 
 ## Windows (PC)
 
-Un solo file da aprire, senza installazione: `dist\BTV-Windows.exe` (circa 100 MB). È la stessa app delle TV in una
-finestra (Electron, cartella `desktop`): F11 per lo schermo intero; frecce, Invio ed Esc come il telecomando, oppure il mouse.
-La pubblicazione (`tools\publish-release.ps1`) lo allega a ogni release; il pulsante Aggiornamento dell'app apre quella pagina.
+Un solo file da aprire, senza installazione: `dist\BTV-Windows.exe` (circa 1,3 MB). È la stessa app delle TV dentro
+il motore di Edge già presente in Windows (WebView2, `desktop\BTV.cs`), compilata con il compilatore C# incluso in
+Windows: nessun SDK da installare. Comandi da PC: ▲ ▼ canale, ◀ ▶ indietro/avanti 30 s, Spazio pausa, Invio menu,
+Esc indietro, F11 o doppio clic schermo intero; il mouse fa comparire la barra.
+
+Si pubblica **a parte** rispetto a TV e Fire TV: la release fissa `windows` su GitHub e la voce `win` di `version.json`.
+Così le TV non vedono aggiornamenti che riguardano solo il PC, e il PC solo i suoi.
 
 ```bash
-powershell -ExecutionPolicy Bypass -File .\tools\build-win.ps1
+powershell -ExecutionPolicy Bypass -File .\tools\build-win.ps1     # solo crea dist\BTV-Windows.exe
+powershell -ExecutionPolicy Bypass -File .\tools\publish-win.ps1   # crea e pubblica la versione per Windows
 ```
 
 ## Pubblicazione negli store (opzionale, gratis)
