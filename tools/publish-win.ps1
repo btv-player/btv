@@ -19,19 +19,23 @@ try {
   $cur = Get-Content www\version.json -Raw | ConvertFrom-Json
   if ($cur.win -and $cur.win.version -eq $ver) { throw "BTV $ver per Windows e' gia' pubblicata: aumenta APP_VERSION in www\js\app.js" }
 
-  & powershell -ExecutionPolicy Bypass -File tools\build-win.ps1
+  # Creato in una cartella a parte: dist\BTV-Windows.exe può essere aperto (in uso) mentre si pubblica.
+  $pubDir = Join-Path $root 'dist\windows'
+  New-Item -ItemType Directory -Force $pubDir | Out-Null
+  $exe = Join-Path $pubDir 'BTV-Windows.exe'
+  & powershell -ExecutionPolicy Bypass -File tools\build-win.ps1 -Out $exe
   if ($LASTEXITCODE -ne 0) { throw "Creazione dell'exe non riuscita" }
-  $sha = (Get-FileHash dist\BTV-Windows.exe -Algorithm SHA256).Hash.ToLower()
+  $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
   $notes = "BTV $ver per Windows: un solo file, non va installato (si apre e basta). Usa il motore di Edge gia' presente in Windows (WebView2). SHA-256: $sha"
 
   Write-Host "Carico BTV-Windows.exe su GitHub..." -ForegroundColor Cyan
   cmd /c "`"$gh`" release view $tag --repo $repo >nul 2>&1"
   if ($LASTEXITCODE -eq 0) {
-    & $gh release upload $tag dist\BTV-Windows.exe --repo $repo --clobber
+    & $gh release upload $tag $exe --repo $repo --clobber
     if ($LASTEXITCODE -ne 0) { throw "Caricamento dell'exe non riuscito" }
     & $gh release edit $tag --repo $repo --title "BTV per Windows $ver" --notes $notes | Out-Null
   } else {
-    & $gh release create $tag dist\BTV-Windows.exe --repo $repo --title "BTV per Windows $ver" --notes $notes --latest=false
+    & $gh release create $tag $exe --repo $repo --title "BTV per Windows $ver" --notes $notes --latest=false
     if ($LASTEXITCODE -ne 0) { throw "Creazione della release per Windows non riuscita" }
   }
 
