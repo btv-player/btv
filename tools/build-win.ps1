@@ -70,7 +70,7 @@ New-Item -ItemType Directory -Force (Join-Path $root 'dist') | Out-Null
 $out = if ($Out) { $Out } else { Join-Path $root 'dist\BTV-Windows.exe' }
 Write-Host "Compilo BTV $ver per Windows..." -ForegroundColor Cyan
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /utf8output "/out:$out" "/win32icon:$(Join-Path $obj 'btv.ico')" `
-  /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll `
+  /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.Security.dll `
   "/reference:$core" "/reference:$forms" `
   "/resource:$wwwZip,www.zip" "/resource:$core,Microsoft.Web.WebView2.Core.dll" "/resource:$forms,Microsoft.Web.WebView2.WinForms.dll" `
   "/resource:$loader,WebView2Loader.native" `

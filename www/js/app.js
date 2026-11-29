@@ -3,7 +3,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- Config
-  var APP_VERSION = '1.12.11'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
+  var APP_VERSION = '1.12.12'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
   var PRESETS = [];      // nessuna lista precaricata: solo quelle che aggiungi tu
   // Guide TV gratuite in formato XMLTV (si possono disattivare o aggiungerne altre nelle Impostazioni).
   var DEFAULT_EPG = [];  // nessuna guida precaricata: quella della playlist + quelle che aggiungi tu
@@ -86,6 +86,30 @@
   var TV_SELF_UPDATE = (platform === 'webos' || platform === 'tizen') && !!window.BTV_VERIFY;
   // App per Windows: tastiera e mouse invece del telecomando (frecce subito attive nel lettore, puntatore, doppio clic).
   var PC_KEYS = platform === 'windows';
+  // App per Windows: liste, guide, preferiti e impostazioni hanno una copia in un file del PC (cifrato con l'account
+  // Windows, desktop/BTV.cs). Se i dati dell'app spariscono (motore web cambiato o ripulito) si riprendono da lì.
+  var PC_BACKUP_KEYS = ['playlists', 'activePlaylist', 'epgSources', 'epgEnabled', 'favorites', 'favOrder', 'pcSize', 'volume',
+    'muted', 'quality', 'audioLang', 'subsLang', 'resumeLast', 'hideDead', 'multiPref', 'multiSingle', 'updCheck', 'vodPos', 'watchStats', 'perfMode'];
+  if (platform === 'windows') pcBackupInit();
+  function pcBackupInit() {
+    var D = window.BTV_DESKTOP, data = null, timer = null, origSet = Store.set;
+    try { if (D.backup) data = JSON.parse(decodeURIComponent(escape(window.atob(D.backup)))); } catch (e) { data = null; }
+    // Solo se l'app non ha mai salvato liste (dati spariti): una lista svuotata apposta resta vuota.
+    if (data && data.v === 1 && data.keys && Store.get('playlists', null) === null) {
+      PC_BACKUP_KEYS.forEach(function (k) { if (data.keys[k] !== undefined) origSet.call(Store, k, data.keys[k]); });
+    }
+    function save() {
+      var keys = {};
+      PC_BACKUP_KEYS.forEach(function (k) { var v = Store.get(k, undefined); if (v !== undefined) keys[k] = v; });
+      try { D.saveLists(JSON.stringify({ v: 1, at: Date.now(), keys: keys })); } catch (e) { /* riprova al prossimo cambiamento */ }
+    }
+    Store.set = function (k) {
+      var r = origSet.apply(Store, arguments);
+      if (PC_BACKUP_KEYS.indexOf(k) >= 0) { clearTimeout(timer); timer = setTimeout(save, 1500); }
+      return r;
+    };
+    setTimeout(save, 5000);                                             // a ogni avvio: copia aggiornata
+  }
   // BTV funziona solo come app installata su TV e Fire TV: nessun accesso da browser o telefono
   // (il browser resta solo per lo sviluppo, su questo PC).
   if (platform === 'web' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {

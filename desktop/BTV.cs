@@ -15,6 +15,8 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -190,16 +192,47 @@ class MainForm : Form
             if (!e.Uri.StartsWith("https://" + HOST + "/", StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
         };
         cw.WebMessageReceived += OnMessage;
-        await cw.AddScriptToExecuteOnDocumentCreatedAsync(Bridge());
+        await cw.AddScriptToExecuteOnDocumentCreatedAsync(Bridge(LoadBackup()));
         cw.Navigate(START);
     }
 
     // Le sole funzioni del PC che la pagina vede: window.BTV_DESKTOP.
-    static string Bridge()
+    // Copia di liste, guide, preferiti e impostazioni in un file del PC, cifrato con l'account Windows (DPAPI):
+    // restano anche se i dati del motore web si cancellano o cambia il motore. Solo questo utente di Windows la legge.
+    static readonly byte[] BACKUP_SALT = Encoding.UTF8.GetBytes("BTV-liste-v1");
+    string BackupFile() { return Path.Combine(Root(), "liste.dat"); }
+
+    // Il contenuto per la pagina, in base64 (stringa sicura dentro lo script); vuoto se non c'è o non si legge.
+    string LoadBackup()
+    {
+        try
+        {
+            string f = BackupFile();
+            if (!File.Exists(f)) return "";
+            byte[] plain = ProtectedData.Unprotect(File.ReadAllBytes(f), BACKUP_SALT, DataProtectionScope.CurrentUser);
+            return Convert.ToBase64String(plain);
+        }
+        catch { return ""; }
+    }
+
+    void SaveBackup(string json)
+    {
+        if (json.Length > 4 * 1024 * 1024 || !json.StartsWith("{")) return;
+        try
+        {
+            string f = BackupFile(), tmp = f + ".tmp";
+            File.WriteAllBytes(tmp, ProtectedData.Protect(Encoding.UTF8.GetBytes(json), BACKUP_SALT, DataProtectionScope.CurrentUser));
+            if (File.Exists(f)) File.Replace(tmp, f, null); else File.Move(tmp, f);
+        }
+        catch { }
+    }
+
+    static string Bridge(string backup)
     {
         return "(function(){if(window.BTV_DESKTOP||!window.chrome||!window.chrome.webview)return;" +
             "var w=window.chrome.webview,send=function(m){w.postMessage(String(m));};" +
-            "window.BTV_DESKTOP={version:'" + BuildInfo.Version + "'," +
+            "window.BTV_DESKTOP={version:'" + BuildInfo.Version + "',backup:'" + backup + "'," +
+            "saveLists:function(j){send('save:'+j);}," +
             "keepAwake:function(on){send(on?'awake:1':'awake:0');}," +
             "fullscreen:function(){send('full');}," +
             "openUpdate:function(u){send('update:'+(u||''));}," +
@@ -217,6 +250,7 @@ class MainForm : Form
         else if (m == "awake:0") SetThreadExecutionState(ES_CONTINUOUS);
         else if (m == "full") ToggleFull();
         else if (m == "quit") Close();
+        else if (m.StartsWith("save:")) SaveBackup(m.Substring(5));
         else if (m.StartsWith("update:"))
         {
             string u = m.Substring(7);
