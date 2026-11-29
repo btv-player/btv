@@ -2308,15 +2308,16 @@
     updateQualityLabel();
   }
 
-  // Durante la visione il cambio è "morbido" (nextLevel): la nuova qualità parte dal pezzo successivo, senza buttare
-  // il video già scaricato (currentLevel svuotava tutto e il video si fermava). All'avvio si sceglie subito.
+  // Durante la visione il cambio è "morbido" (loadLevel): la nuova qualità vale per i prossimi pezzi scaricati e il
+  // video già scaricato si guarda fino in fondo. currentLevel e nextLevel svuotano la scorta e il video si fermava.
+  // All'avvio si sceglie subito (non c'è ancora niente da perdere).
   function applyQuality() {
     var hls = state.hls;
     if (!hls || !state.levels.length) { updateQualityLabel(); return; }
     var smooth = state.started;
     if (!state.quality) {
       hls.autoLevelCapping = -1;
-      if (smooth) hls.nextLevel = -1; else hls.currentLevel = -1;
+      if (smooth) hls.loadLevel = -1; else hls.currentLevel = -1;
       updateQualityLabel(); return;
     }
     // Il livello più alto che non supera la qualità scelta (o il più basso disponibile).
@@ -2325,7 +2326,7 @@
       if (l.height <= state.quality && (!best || l.height > best.height || (l.height === best.height && l.bitrate > best.bitrate))) best = l;
     });
     if (!best) best = state.levels.reduce(function (a, b) { return a.height <= b.height ? a : b; });
-    if (smooth) hls.nextLevel = best.idx; else hls.currentLevel = best.idx;
+    if (smooth) hls.loadLevel = best.idx; else hls.currentLevel = best.idx;
     updateQualityLabel();
   }
 
