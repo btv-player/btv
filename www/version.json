@@ -7,5 +7,10 @@
     "web":  {
                 "url":  "https://btv-player.github.io/btv/web/btv-1.12.9.json",
                 "sig":  "3E55LL/SN9jDDgK3ZoJGPCHAfmSKTH7gB3BgC8+jpuZWYzmk/PHyME0F6+0Kvz+9u/dT9pt+MywsxT7kuE8wDA=="
+            },
+    "win":  {
+                "version":  "1.12.10",
+                "url":  "https://github.com/btv-player/btv/releases/download/windows/BTV-Windows.exe",
+                "sha256":  "e0cf18b033d15fc0bdc3a6f9e7cc82072b7d11b78111059e2b7785ad5373693a"
             }
 }
