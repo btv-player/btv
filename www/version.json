@@ -1,11 +1,11 @@
 {
-    "version":  "1.12.8",
+    "version":  "1.12.9",
     "apk":  {
-                "url":  "https://github.com/btv-player/btv/releases/download/v1.12.8/BTV.apk",
-                "sha256":  "c28721da7176e1988297310abacf25a4941c5c5001b3d07d4237ba806c651b5a"
+                "url":  "https://github.com/btv-player/btv/releases/download/v1.12.9/BTV.apk",
+                "sha256":  "00d5045cc5182f250e99ba105d5739f10113a767b373450827b29f2978fbf5f6"
             },
     "web":  {
-                "url":  "https://btv-player.github.io/btv/web/btv-1.12.8.json",
-                "sig":  "29mx4h49t08pN0+jZKjkLmbbhqBdmP6wY7PPwHS/IKQg8aJzOmStDCl2JBDd766tRiIf6Q2tI4Qit+8HrgtTBQ=="
+                "url":  "https://btv-player.github.io/btv/web/btv-1.12.9.json",
+                "sig":  "3E55LL/SN9jDDgK3ZoJGPCHAfmSKTH7gB3BgC8+jpuZWYzmk/PHyME0F6+0Kvz+9u/dT9pt+MywsxT7kuE8wDA=="
             }
 }
