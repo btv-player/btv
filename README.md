@@ -244,6 +244,10 @@ il motore di Edge già presente in Windows (WebView2, `desktop\BTV.cs`), compila
 Windows: nessun SDK da installare. Comandi da PC: ▲ ▼ canale, ◀ ▶ indietro/avanti 30 s, Spazio pausa, Invio menu,
 Esc indietro, F11 o doppio clic schermo intero; il mouse fa comparire la barra.
 
+Le liste hanno una copia cifrata con l'account Windows in `%LOCALAPPDATA%\BTV\liste.dat`: restano anche dopo gli
+aggiornamenti. Per togliere tutto dal PC c'è `Disinstalla-BTV.exe` (pubblicato accanto all'exe): chiede conferma,
+chiude BTV, cancella dati e programma (`BTV-Windows*.exe` in Download, Desktop e nella sua cartella) e poi se stesso.
+
 Si pubblica **a parte** rispetto a TV e Fire TV: la release fissa `windows` su GitHub e la voce `win` di `version.json`.
 Così le TV non vedono aggiornamenti che riguardano solo il PC, e il PC solo i suoi.
 

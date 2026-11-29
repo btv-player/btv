@@ -26,16 +26,16 @@ try {
   & powershell -ExecutionPolicy Bypass -File tools\build-win.ps1 -Out $exe
   if ($LASTEXITCODE -ne 0) { throw "Creazione dell'exe non riuscita" }
   $sha = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-  $notes = "BTV $ver per Windows: un solo file, non va installato (si apre e basta). Usa il motore di Edge gia' presente in Windows (WebView2). SHA-256: $sha"
+  $notes = "BTV $ver per Windows: un solo file, non va installato (si apre e basta). Usa il motore di Edge gia' presente in Windows (WebView2). Per togliere BTV e tutti i suoi dati dal PC: Disinstalla-BTV.exe. SHA-256: $sha"
 
   Write-Host "Carico BTV-Windows.exe su GitHub..." -ForegroundColor Cyan
   cmd /c "`"$gh`" release view $tag --repo $repo >nul 2>&1"
   if ($LASTEXITCODE -eq 0) {
-    & $gh release upload $tag $exe --repo $repo --clobber
+    & $gh release upload $tag $exe (Join-Path $pubDir 'Disinstalla-BTV.exe') --repo $repo --clobber
     if ($LASTEXITCODE -ne 0) { throw "Caricamento dell'exe non riuscito" }
     & $gh release edit $tag --repo $repo --title "BTV per Windows $ver" --notes $notes | Out-Null
   } else {
-    & $gh release create $tag $exe --repo $repo --title "BTV per Windows $ver" --notes $notes --latest=false
+    & $gh release create $tag $exe (Join-Path $pubDir 'Disinstalla-BTV.exe') --repo $repo --title "BTV per Windows $ver" --notes $notes --latest=false
     if ($LASTEXITCODE -ne 0) { throw "Creazione della release per Windows non riuscita" }
   }
 

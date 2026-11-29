@@ -76,5 +76,10 @@ Write-Host "Compilo BTV $ver per Windows..." -ForegroundColor Cyan
   "/resource:$loader,WebView2Loader.native" `
   (Join-Path $desk 'BTV.cs') (Join-Path $obj 'BuildInfo.cs')
 if ($LASTEXITCODE -ne 0) { throw "Compilazione non riuscita" }
+# Disinstallazione (cancella programma e dati), accanto all'exe
+$un = Join-Path (Split-Path $out -Parent) 'Disinstalla-BTV.exe'
+& $csc /nologo /target:winexe /platform:anycpu /optimize+ /utf8output "/out:$un" "/win32icon:$(Join-Path $obj 'btv.ico')" `
+  /reference:System.Windows.Forms.dll (Join-Path $desk 'Uninstall.cs')
+if ($LASTEXITCODE -ne 0) { throw "Compilazione della disinstallazione non riuscita" }
 $mb = [math]::Round((Get-Item $out).Length / 1MB, 1)
 Write-Host "Pronto: $out ($mb MB, versione $ver)" -ForegroundColor Green
