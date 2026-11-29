@@ -9,8 +9,8 @@
                 "sig":  "3E55LL/SN9jDDgK3ZoJGPCHAfmSKTH7gB3BgC8+jpuZWYzmk/PHyME0F6+0Kvz+9u/dT9pt+MywsxT7kuE8wDA=="
             },
     "win":  {
-                "version":  "1.12.11",
+                "version":  "1.12.12",
                 "url":  "https://github.com/btv-player/btv/releases/download/windows/BTV-Windows.exe",
-                "sha256":  "b2096cc5398566590c066819163ce486d7857d020ee97ec5a70afa8ef4bb01f1"
+                "sha256":  "3ddcf45acacbd6a9dcd202de55b3f2c25b6d904f40751b333d18d0c6a840cc89"
             }
 }
