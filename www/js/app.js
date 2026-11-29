@@ -3,7 +3,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- Config
-  var APP_VERSION = '1.12.8'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
+  var APP_VERSION = '1.12.9'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
   var PRESETS = [];      // nessuna lista precaricata: solo quelle che aggiungi tu
   // Guide TV gratuite in formato XMLTV (si possono disattivare o aggiungerne altre nelle Impostazioni).
   var DEFAULT_EPG = [];  // nessuna guida precaricata: quella della playlist + quelle che aggiungi tu
@@ -20,7 +20,8 @@
     var mode = Store.get('perfMode', 'auto');
     // Livello massimo che le caratteristiche permettono (soglie prudenti).
     var spec;
-    if (plat === 'web') spec = 2;                                   // PC di sviluppo
+    var pc = plat === 'web' || plat === 'windows';
+    if (pc) spec = 2;                                               // PC (app Windows o sviluppo)
     else if (mem >= 2 && cores >= 4) spec = 2;                      // es. Fire TV Stick 4K (2 GB, 4 core)
     else if (mem >= 2) spec = 1;
     else if (!mem && cores >= 4 && plat === 'android') spec = 1;    // memoria non dichiarata: al massimo Normale
@@ -28,7 +29,7 @@
     if (saved.janky) spec = Math.max(0, spec - 1);                  // la prova di fluidità ha visto scatti
     if (typeof saved.cap === 'number') spec = Math.min(spec, saved.cap);   // scatti visti in passato: tetto fisso
     var tier;
-    if (plat === 'web') tier = 2;
+    if (pc) tier = 2;
     else if (saved.tier === undefined) tier = 0;                    // primo avvio: si parte dal più leggero
     else if (saved.slow) tier = Math.max(0, saved.tier - 1);        // scatti durante l'uso: un livello sotto
     else tier = Math.min(spec, saved.tier + 1);                     // altrimenti si sale di uno, fino al massimo
@@ -36,8 +37,8 @@
     if (mode === '0' || mode === '1' || mode === '2') tier = +mode;
     var store = { tier: auto, spec: spec, janky: !!saved.janky };
     if (typeof saved.cap === 'number') store.cap = saved.cap;
-    if (plat !== 'web') Store.set('perf', store);
-    return { tier: tier, auto: auto, spec: spec, mode: mode, mem: mem, cores: cores, web: plat === 'web' };
+    if (!pc) Store.set('perf', store);
+    return { tier: tier, auto: auto, spec: spec, mode: mode, mem: mem, cores: cores, web: pc };
   })();
   var PERF_NAMES = ['Leggero', 'Normale', 'Completo'];
   function byTier(a, b, c, web) { return PERF.web && web !== undefined ? web : [a, b, c][PERF.tier]; }
@@ -153,6 +154,7 @@
     if (window.PalmSystem || window.webOS || /web0s|webos/i.test(navigator.userAgent)) return 'webos';
     var C = window.Capacitor;
     if (C && C.isNativePlatform && C.isNativePlatform()) return 'android';
+    if (window.BTV_DESKTOP) return 'windows';                         // app per Windows (cartella desktop)
     return 'web';
   }
 
@@ -184,6 +186,7 @@
       if (platform === 'tizen') window.tizen.application.getCurrentApplication().exit();
       else if (platform === 'android') { var App = capPlugin('App'); if (App) App.exitApp(); }
       else if (platform === 'webos') { if (window.webOS && window.webOS.platformBack) window.webOS.platformBack(); else window.close(); }
+      else if (platform === 'windows') window.BTV_DESKTOP.quit();
       else toast('Nel browser non è possibile chiudere l\'app');
     } catch (e) { window.close(); }
   }
@@ -204,6 +207,8 @@
       } else if (platform === 'android') {
         var S = capPlugin('Screen');
         if (S) S.keepOn({ on: on });
+      } else if (platform === 'windows') {
+        window.BTV_DESKTOP.keepAwake(on);
       } else if (navigator.wakeLock) {
         if (on) {
           navigator.wakeLock.request('screen').then(function (l) {
@@ -970,7 +975,7 @@
     $('side-info').classList.toggle('hidden', on);
     if (on) {
       $('upd-ver').textContent = 'Versione ' + u.version +
-        ((platform === 'android' && u.apk) || (TV_SELF_UPDATE && u.web) ? ' · premi OK per installarla' : platform === 'web' ? ' · premi OK' : ' · si installa dal PC');
+        ((platform === 'android' && u.apk) || (TV_SELF_UPDATE && u.web) ? ' · premi OK per installarla' : platform === 'windows' ? ' · premi OK per scaricarla' : platform === 'web' ? ' · premi OK' : ' · si installa dal PC');
     }
   }
 
@@ -1002,6 +1007,9 @@
           setTimeout(function () { location.reload(); }, 1800);
         })
         .catch(function (e) { toast('Aggiornamento non riuscito: ' + (e && e.message || 'errore'), 7000); });
+    } else if (platform === 'windows') {
+      window.BTV_DESKTOP.openUpdate();
+      toast('Si apre la pagina di BTV: scarica BTV-Windows.exe e usalo al posto di questo', 8000);
     } else if (platform === 'web') {
       location.reload();
     } else {

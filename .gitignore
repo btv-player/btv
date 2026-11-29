@@ -22,3 +22,7 @@ android/.idea/
 # Generati da "npm install" (tools/vendor.js) e da "cap sync"
 www/vendor/
 _site/
+# App per Windows: copie generate da tools/build-win.ps1
+desktop/www/
+desktop/out/
+desktop/icon.png

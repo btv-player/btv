@@ -67,12 +67,17 @@ try {
   if ($LASTEXITCODE -ne 0) { throw "Compilazione non riuscita" }
   $sha = (Get-FileHash dist\BTV.apk -Algorithm SHA256).Hash.ToLower()
 
+  Write-Host "Creo BTV per Windows..." -ForegroundColor Cyan
+  & powershell -ExecutionPolicy Bypass -File tools\build-win.ps1
+  if ($LASTEXITCODE -ne 0) { throw "Creazione dell'app per Windows non riuscita" }
+  $shaWin = (Get-FileHash dist\BTV-Windows.exe -Algorithm SHA256).Hash.ToLower()
+
   Write-Host "Firmo l'aggiornamento per LG / Samsung..." -ForegroundColor Cyan
   $web = node tools/sign-web.js publish | ConvertFrom-Json
   if ($LASTEXITCODE -ne 0 -or -not $web.sig) { throw "Firma dell'aggiornamento TV non riuscita" }
 
   Write-Host "Carico la release $tag su GitHub..." -ForegroundColor Cyan
-  & $gh release create $tag dist\BTV.apk --repo $repo --title "BTV $ver" --notes "BTV $ver per Fire TV / Android TV. SHA-256 dell'APK: $sha"
+  & $gh release create $tag dist\BTV.apk dist\BTV-Windows.exe --repo $repo --title "BTV $ver" --notes "BTV $ver per Fire TV / Android TV (BTV.apk) e per Windows (BTV-Windows.exe, non va installato: si apre e basta). SHA-256 dell'APK: $sha · SHA-256 dell'exe: $shaWin"
   if ($LASTEXITCODE -ne 0) { throw "Creazione della release non riuscita" }
 
   $json = [ordered]@{
