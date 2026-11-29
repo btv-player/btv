@@ -237,6 +237,16 @@ powershell -ExecutionPolicy Bypass -File .\tools\install-lg.ps1 192.168.1.60
 
 > Nota: la modalità sviluppatore LG scade ogni 50 ore e va rinnovata dall'app Developer Mode. Per una distribuzione stabile bisogna pubblicare sul LG Content Store (gratuito).
 
+## Windows (PC)
+
+Un solo file da aprire, senza installazione: `dist\BTV-Windows.exe` (circa 100 MB). È la stessa app delle TV in una
+finestra (Electron, cartella `desktop`): F11 per lo schermo intero; frecce, Invio ed Esc come il telecomando, oppure il mouse.
+La pubblicazione (`tools\publish-release.ps1`) lo allega a ogni release; il pulsante Aggiornamento dell'app apre quella pagina.
+
+```bash
+powershell -ExecutionPolicy Bypass -File .\tools\build-win.ps1
+```
+
 ## Pubblicazione negli store (opzionale, gratis)
 
 - **Amazon Appstore** (Fire TV): account sviluppatore gratuito, carichi l'APK firmato (*Build → Generate Signed Bundle / APK*)
