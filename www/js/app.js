@@ -3,7 +3,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- Config
-  var APP_VERSION = '1.12.16'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
+  var APP_VERSION = '1.12.17'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
   var PRESETS = [];      // nessuna lista precaricata: solo quelle che aggiungi tu
   // Guide TV gratuite in formato XMLTV (si possono disattivare o aggiungerne altre nelle Impostazioni).
   var DEFAULT_EPG = [];  // nessuna guida precaricata: quella della playlist + quelle che aggiungi tu
@@ -2193,7 +2193,12 @@
     state.stallRetries = 0; state.recovering = false;
     if (!ch.vod) setDead(ch.url, false);                              // non più segnato come non funzionante
     if (ch.vod && el.video.currentTime > 5) state.resumeAt = el.video.currentTime;
-    startStream(ch);
+    // Come cambiando canale: prima si chiude del tutto il tentativo precedente, poi si riparte dopo un attimo
+    // (molti fornitori accettano una sola connessione e impiegano qualche istante a liberarla).
+    hideOsd();
+    stopStream();
+    el.spinner.classList.add('on');
+    state.timers.stall = setTimeout(function () { if (state.screen === 'player' && state.playing === ch) startStream(ch); }, 800);
   }
 
   function showPlayerError(msg, plain) {
@@ -2201,6 +2206,7 @@
     el.spinner.classList.remove('on');
     el.perr.querySelector('.perr-msg').textContent = plain ? msg : msg + ' Alcuni canali sono attivi solo in certi orari o paesi.';
     if (!plain && state.playing && !state.playing.vod) setDead(state.playing.url, true);
+    hideOsd();                                                           // l'OK va a "Riprova", non alla barra
     el.perr.classList.remove('hidden');
   }
 
@@ -3858,7 +3864,8 @@
       // l'azione (cambio canale, spostamento, conferma) arriva dalla pressione successiva.
       // I tasti dedicati (CH+/CH−, colori, play, numeri) agiscono subito.
       // "Canale non disponibile" sullo schermo: OK riprova subito lo stesso canale
-      if (a === 'enter' && !el.perr.classList.contains('hidden') && !osdVisible()) { retryChannel(); return true; }
+      // (anche con la barra aperta: prima l'OK finiva al pulsante selezionato della barra e Riprova non partiva)
+      if (a === 'enter' && !el.perr.classList.contains('hidden')) { retryChannel(); return true; }
       var osdOn = osdVisible() && Nav.current() && el.osd.contains(Nav.current());
       if (PC_KEYS && !osdOn && (a === 'left' || a === 'right')) {
         if (state.playing && state.playing.vod && !el.seek.classList.contains('hidden')) { Nav.setRoot(el.osd, el.seek); seekMove(a === 'left' ? -1 : 1); }
