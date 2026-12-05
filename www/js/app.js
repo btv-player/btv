@@ -3,7 +3,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- Config
-  var APP_VERSION = '1.12.15'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
+  var APP_VERSION = '1.12.16'; // aumentala a ogni aggiornamento: in Impostazioni vedi quale versione sta girando
   var PRESETS = [];      // nessuna lista precaricata: solo quelle che aggiungi tu
   // Guide TV gratuite in formato XMLTV (si possono disattivare o aggiungerne altre nelle Impostazioni).
   var DEFAULT_EPG = [];  // nessuna guida precaricata: quella della playlist + quelle che aggiungi tu
@@ -2184,6 +2184,18 @@
   }
 
   // Errore definitivo (entrambi i metodi falliti o canale che continua a bloccarsi).
+  // Riprova lo stesso canale da dentro il lettore (pulsante "Riprova" o OK sull'avviso), da capo.
+  function retryChannel() {
+    var ch = state.playing;
+    if (!ch) return;
+    clearTimeout(state.timers.stall);
+    el.perr.classList.add('hidden');
+    state.stallRetries = 0; state.recovering = false;
+    if (!ch.vod) setDead(ch.url, false);                              // non più segnato come non funzionante
+    if (ch.vod && el.video.currentTime > 5) state.resumeAt = el.video.currentTime;
+    startStream(ch);
+  }
+
   function showPlayerError(msg, plain) {
     clearTimeout(state.timers.stall);
     el.spinner.classList.remove('on');
@@ -3688,6 +3700,7 @@
     },
     openPair: function () { openPair(); },
     pcBack: function () { handleBack(); },
+    retryChannel: function () { retryChannel(); },
     pcFullscreen: function () { if (window.BTV_DESKTOP) window.BTV_DESKTOP.fullscreen(); },
     zapUp: function () { zap(1); showOsd(true); },
     zapDown: function () { zap(-1); showOsd(true); },
@@ -3844,6 +3857,8 @@
       // Frecce e OK con la barra nascosta: la prima pressione apre solo la barra con tutte le opzioni,
       // l'azione (cambio canale, spostamento, conferma) arriva dalla pressione successiva.
       // I tasti dedicati (CH+/CH−, colori, play, numeri) agiscono subito.
+      // "Canale non disponibile" sullo schermo: OK riprova subito lo stesso canale
+      if (a === 'enter' && !el.perr.classList.contains('hidden') && !osdVisible()) { retryChannel(); return true; }
       var osdOn = osdVisible() && Nav.current() && el.osd.contains(Nav.current());
       if (PC_KEYS && !osdOn && (a === 'left' || a === 'right')) {
         if (state.playing && state.playing.vod && !el.seek.classList.contains('hidden')) { Nav.setRoot(el.osd, el.seek); seekMove(a === 'left' ? -1 : 1); }
