@@ -1,12 +1,12 @@
 {
-    "version":  "1.12.15",
+    "version":  "1.12.16",
     "apk":  {
-                "url":  "https://github.com/btv-player/btv/releases/download/v1.12.15/BTV.apk",
-                "sha256":  "00f2ce9db7f9f4f734a94b0e69e4e086852d1d0f74c83ba776e240e4b16d3aaa"
+                "url":  "https://github.com/btv-player/btv/releases/download/v1.12.16/BTV.apk",
+                "sha256":  "c80fa69cc5d6f30d122c56c629133ef9c3e7252faa748f04d265e13eaf301e9a"
             },
     "web":  {
-                "url":  "https://btv-player.github.io/btv/web/btv-1.12.15.json",
-                "sig":  "7Jzj/nPu91DlOHAs5CZvgB3ZC6xAS3W89evLMnjhr6iDPXfII7/LObeBlA4ZA+744JkvYfcsIekqPCF9ipkhDg=="
+                "url":  "https://btv-player.github.io/btv/web/btv-1.12.16.json",
+                "sig":  "KF8Grk30CdwemqoEVlntoTuwj7LC4i9VL/qaU+6xEq57ISB6F5cidVtrWfxU99VLQ+Z+1V4mzr66hsqbMrvEBw=="
             },
     "win":  {
                 "version":  "1.12.15",
